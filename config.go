@@ -123,6 +123,8 @@ type Config struct {
 	NativeMaxRestart     uint                 `json:"native_max_restart_attempts"`
 	MqttConfig           *MQTTConfig          `json:"mqtt_config"`
 	AudioEnabled         bool                 `json:"audio_enabled"`
+	// CaptureMaxDurationSec caps on-device recordings; 0 means the default.
+	CaptureMaxDurationSec int `json:"capture_max_duration_sec"`
 }
 
 // GetUpdateAPIURL returns the update API URL

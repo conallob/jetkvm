@@ -212,6 +212,9 @@ func setupRouter() *gin.Engine {
 		protected.POST("/device/send-wol/:mac-addr", handleSendWOLMagicPacket)
 
 		protected.GET("/diagnostics", handleDiagnosticsDownload)
+
+		protected.GET("/capture/screenshot", handleCaptureScreenshot)
+		protected.GET("/capture/recording", handleCaptureRecording)
 	}
 
 	// Catch-all route for SPA
