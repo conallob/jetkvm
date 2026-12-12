@@ -56,6 +56,9 @@ func (nativeVideoSource) Acquire(_ context.Context) (capture.Codec, func(), erro
 	videoPauseMu.Lock()
 	defer videoPauseMu.Unlock()
 
+	if osServicesOwnsVideo() {
+		return "", nil, errors.New("OS Services is showing its own video; the host's display is not being captured")
+	}
 	if getActiveSessions() > 0 {
 		codec := capture.CodecH264
 		if s := currentSession; s != nil && s.codecMimeType == webrtc.MimeTypeH265 {
@@ -90,42 +93,31 @@ func (nativeVideoSource) Acquire(_ context.Context) (capture.Codec, func(), erro
 	}, nil
 }
 
-func captureErrorStatus(err error) int {
+func captureAPIError(err error) *apiError {
+	e := &apiError{Status: http.StatusServiceUnavailable, Code: -32603, Message: err.Error()}
 	switch {
 	case errors.Is(err, capture.ErrBusy):
-		return http.StatusTooManyRequests
+		e.Status = http.StatusTooManyRequests
 	case errors.Is(err, capture.ErrDurationTooLong), errors.Is(err, capture.ErrInvalidDuration):
-		return http.StatusBadRequest
+		e.Status, e.Code = http.StatusBadRequest, -32602
 	case errors.Is(err, capture.ErrUnsupportedCodec):
-		return http.StatusConflict
+		e.Status = http.StatusConflict
 	case errors.Is(err, capture.ErrNoKeyframe):
-		return http.StatusGatewayTimeout
-	default:
-		return http.StatusServiceUnavailable
+		e.Status = http.StatusGatewayTimeout
 	}
+	return e
 }
 
 func abortCaptureError(c *gin.Context, err error) {
-	status := captureErrorStatus(err)
-	if status == http.StatusTooManyRequests {
+	apiErr := captureAPIError(err)
+	if apiErr.Status == http.StatusTooManyRequests {
 		c.Header("Retry-After", "5")
 	}
-	sendErrorJsonThenAbort(c, status, err.Error())
-}
-
-// handleCaptureScreenshot returns one keyframe (SPS+PPS+IDR) as Annex-B H.264.
-func handleCaptureScreenshot(c *gin.Context) {
-	frame, err := captureManager.Screenshot(c.Request.Context())
-	if err != nil {
-		abortCaptureError(c, err)
-		return
-	}
-	c.Header("X-Capture-Format", "h264-annexb")
-	c.Data(http.StatusOK, "video/h264", frame)
+	writeAPIError(c, nil, apiErr)
 }
 
 // responseOnFirstWrite lets a handler still return a JSON error if the
-// capture fails before any video was written.
+// recording fails before any video was written.
 type responseOnFirstWrite struct {
 	c     *gin.Context
 	wrote bool
@@ -134,6 +126,7 @@ type responseOnFirstWrite struct {
 func (w *responseOnFirstWrite) Write(p []byte) (int, error) {
 	if !w.wrote {
 		w.wrote = true
+		w.c.Header("Cache-Control", "no-store")
 		w.c.Header("X-Capture-Format", "h264-annexb")
 		w.c.Header("Content-Type", "video/h264")
 		w.c.Status(http.StatusOK)
@@ -141,9 +134,16 @@ func (w *responseOnFirstWrite) Write(p []byte) (int, error) {
 	return w.c.Writer.Write(p)
 }
 
-// handleCaptureRecording streams an Annex-B H.264 clip. ?duration= is in
-// seconds and must not exceed the configured maximum.
-func handleCaptureRecording(c *gin.Context) {
+// handleAPIRecording streams an Annex-B H.264 clip of the connected computer's
+// screen. ?duration= is in seconds and must not exceed the configured maximum.
+// The call needs the View role.
+func handleAPIRecording(c *gin.Context) {
+	token, apiErr := authenticateAPIToken(c.GetHeader("Authorization"))
+	if apiErr != nil {
+		writeAPIError(c, nil, apiErr)
+		return
+	}
+
 	d := defaultRecordingDuration
 	if max := captureManager.EffectiveMaxDuration(); d > max {
 		d = max
@@ -164,10 +164,12 @@ func handleCaptureRecording(c *gin.Context) {
 	w := &responseOnFirstWrite{c: c}
 	if _, err := captureManager.Record(c.Request.Context(), w, d); err != nil {
 		if !w.wrote {
+			apiLogger.Warn().Err(err).Str("token", token.Name).Msg("recording failed")
 			abortCaptureError(c, err)
 			return
 		}
 		// Headers are gone; the truncated stream is all we can signal.
-		logger.Warn().Err(err).Msg("capture recording ended early")
+		apiLogger.Warn().Err(err).Str("token", token.Name).Msg("recording ended early")
 	}
+	reportAPIActivity(token, "Recorded video", nil, false)
 }

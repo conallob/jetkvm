@@ -5,7 +5,7 @@ import "testing"
 func TestConfiguredCaptureMaxDurationDefaultsAndClamps(t *testing.T) {
 	defer func() { config = nil }()
 	config = &Config{}
-	if got := captureManager.EffectiveMaxDuration().Seconds(); got != 30 {
+	if got := captureManager.EffectiveMaxDuration().Seconds(); got != 60 {
 		t.Fatalf("default = %v", got)
 	}
 	config = &Config{CaptureMaxDurationSec: 100000}

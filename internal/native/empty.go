@@ -1,5 +1,7 @@
 package native
 
+import "errors"
+
 type EmptyNativeInterface struct {
 }
 
@@ -45,8 +47,16 @@ func (e *EmptyNativeInterface) VideoStop() error {
 	return nil
 }
 
+func (e *EmptyNativeInterface) VideoRequestKeyframe() error {
+	return nil
+}
+
 func (e *EmptyNativeInterface) VideoStart() error {
 	return nil
+}
+
+func (e *EmptyNativeInterface) VideoSnapshot(opts SnapshotOptions) (*Snapshot, error) {
+	return nil, errors.New("video is not available")
 }
 
 func (e *EmptyNativeInterface) GetLVGLVersion() (string, error) {
@@ -117,5 +127,3 @@ func (e *EmptyNativeInterface) SwitchToScreenIf(screenName string, shouldSwitch 
 func (e *EmptyNativeInterface) SwitchToScreenIfDifferent(screenName string) {}
 
 func (e *EmptyNativeInterface) DoNotUseThisIsForCrashTestingOnly() {}
-
-func (e *EmptyNativeInterface) VideoSetREMB(bitrate uint32) error { return nil }

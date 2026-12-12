@@ -72,41 +72,6 @@ func TestSplitNALUnitsMixedStartCodes(t *testing.T) {
 	}
 }
 
-func TestScreenshotAssemblesParamSetsAcrossFrames(t *testing.T) {
-	src := &fakeSource{codec: CodecH264}
-	m, h := newMgr(src, time.Second)
-	stop := make(chan struct{})
-	defer close(stop)
-	// SPS/PPS arrive separately from the IDR slice.
-	publishLoop(h, stop, frame(sc4, sps, pps), frame(sc4, pFrm), frame(sc4, idr))
-
-	got, err := m.Screenshot(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := frame(sc4, sps, pps, idr); !bytes.Equal(got, want) {
-		t.Fatalf("got %x want %x", got, want)
-	}
-	if src.acquired.Load() != 1 || src.released.Load() != 1 {
-		t.Fatal("source not acquired/released exactly once")
-	}
-}
-
-func TestRejectsH265(t *testing.T) {
-	src := &fakeSource{codec: CodecH265}
-	m, _ := newMgr(src, time.Second)
-	if _, err := m.Screenshot(context.Background()); !errors.Is(err, ErrUnsupportedCodec) {
-		t.Fatalf("err = %v", err)
-	}
-	if src.acquired.Load() != src.released.Load() {
-		t.Fatal("source leaked")
-	}
-	// Slot must be free again.
-	if _, err := m.Screenshot(context.Background()); !errors.Is(err, ErrUnsupportedCodec) {
-		t.Fatalf("second err = %v", err)
-	}
-}
-
 func TestRecordRejectsOverLongAndInvalidDuration(t *testing.T) {
 	src := &fakeSource{codec: CodecH264}
 	m, _ := newMgr(src, 5*time.Second)
@@ -164,54 +129,6 @@ func TestRecordStopsAtDurationAndStartsAtKeyframe(t *testing.T) {
 	}
 }
 
-func TestConcurrentCaptureIsRejected(t *testing.T) {
-	src := &fakeSource{codec: CodecH264}
-	m, h := newMgr(src, time.Second)
-	stop := make(chan struct{})
-	defer close(stop)
-	publishLoop(h, stop, frame(sc4, sps, pps, idr))
-
-	started := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		var buf bytes.Buffer
-		close(started)
-		_, err := m.Record(context.Background(), &buf, 300*time.Millisecond)
-		done <- err
-	}()
-	<-started
-	deadline := time.Now().Add(time.Second)
-	for src.acquired.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if _, err := m.Screenshot(context.Background()); !errors.Is(err, ErrBusy) {
-		t.Fatalf("err = %v, want ErrBusy", err)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestNoKeyframeTimesOut(t *testing.T) {
-	old := setKeyframeTimeout(50 * time.Millisecond)
-	defer old()
-	m, h := newMgr(&fakeSource{codec: CodecH264}, time.Second)
-	h.Publish(frame(sc4, pFrm), 0) // no subscribers yet; irrelevant
-	if _, err := m.Screenshot(context.Background()); !errors.Is(err, ErrNoKeyframe) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestSourceErrorFreesSlot(t *testing.T) {
-	src := &fakeSource{err: errors.New("boom")}
-	m, _ := newMgr(src, time.Second)
-	for i := 0; i < 2; i++ {
-		if _, err := m.Screenshot(context.Background()); !errors.Is(err, ErrSourceUnavailable) {
-			t.Fatalf("err = %v", err)
-		}
-	}
-}
-
 func TestRecordHonoursContextCancel(t *testing.T) {
 	m, h := newMgr(&fakeSource{codec: CodecH264}, time.Second)
 	stop := make(chan struct{})
@@ -246,6 +163,80 @@ func TestParseDuration(t *testing.T) {
 	for v, want := range map[string]time.Duration{"1": time.Second, "0.5": 500 * time.Millisecond, "5": 5 * time.Second} {
 		if got, err := ParseDuration(v, max); err != nil || got != want {
 			t.Errorf("%q: got %v, %v", v, got, err)
+		}
+	}
+}
+
+func record(m *Manager) error {
+	_, err := m.Record(context.Background(), &bytes.Buffer{}, 100*time.Millisecond)
+	return err
+}
+
+func TestParamSetsFromEarlierFramePrefixClip(t *testing.T) {
+	m, h := newMgr(&fakeSource{codec: CodecH264}, time.Second)
+	stop := make(chan struct{})
+	defer close(stop)
+	// SPS/PPS arrive separately from the IDR slice.
+	publishLoop(h, stop, frame(sc4, sps, pps), frame(sc4, pFrm), frame(sc4, idr))
+	var buf bytes.Buffer
+	if _, err := m.Record(context.Background(), &buf, 100*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(buf.Bytes(), frame(sc4, sps, pps, idr)) {
+		t.Fatalf("clip must start with SPS/PPS/IDR, got %x", buf.Bytes()[:12])
+	}
+}
+
+func TestRejectsH265AndFreesSlot(t *testing.T) {
+	src := &fakeSource{codec: CodecH265}
+	m, _ := newMgr(src, time.Second)
+	for i := 0; i < 2; i++ {
+		if err := record(m); !errors.Is(err, ErrUnsupportedCodec) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	if src.acquired.Load() != src.released.Load() {
+		t.Fatal("source leaked")
+	}
+}
+
+func TestConcurrentRecordingIsRejected(t *testing.T) {
+	src := &fakeSource{codec: CodecH264}
+	m, h := newMgr(src, time.Second)
+	stop := make(chan struct{})
+	defer close(stop)
+	publishLoop(h, stop, frame(sc4, sps, pps, idr))
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.Record(context.Background(), &bytes.Buffer{}, 300*time.Millisecond)
+		done <- err
+	}()
+	deadline := time.Now().Add(time.Second)
+	for src.acquired.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if err := record(m); !errors.Is(err, ErrBusy) {
+		t.Fatalf("err = %v, want ErrBusy", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoKeyframeTimesOut(t *testing.T) {
+	defer setKeyframeTimeout(50 * time.Millisecond)()
+	m, _ := newMgr(&fakeSource{codec: CodecH264}, time.Second)
+	if err := record(m); !errors.Is(err, ErrNoKeyframe) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSourceErrorFreesSlot(t *testing.T) {
+	m, _ := newMgr(&fakeSource{err: errors.New("boom")}, time.Second)
+	for i := 0; i < 2; i++ {
+		if err := record(m); !errors.Is(err, ErrSourceUnavailable) {
+			t.Fatalf("err = %v", err)
 		}
 	}
 }

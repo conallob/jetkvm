@@ -91,11 +91,12 @@ func GetLocalVersion() (systemVersion *semver.Version, appVersion *semver.Versio
 	return systemVersion, appVersion, nil
 }
 
-func getUpdateStatus(includePreRelease bool) (*ota.UpdateStatus, error) {
+func getUpdateStatus(includePreRelease bool, manual bool) (*ota.UpdateStatus, error) {
 	updateStatus, err := otaState.GetUpdateStatus(context.Background(), ota.UpdateParams{
 		DeviceID:          GetDeviceID(),
 		SKU:               GetDeviceSKU(),
 		IncludePreRelease: includePreRelease,
+		Manual:            manual,
 		RequestID:         uuid.New().String(),
 	})
 
@@ -131,18 +132,7 @@ func rpcSetDevChannelState(enabled bool) error {
 }
 
 func rpcGetUpdateStatus() (*ota.UpdateStatus, error) {
-	return getUpdateStatus(config.IncludePreRelease)
-}
-
-func rpcGetUpdateStatusChannel(channel string) (*ota.UpdateStatus, error) {
-	switch channel {
-	case "stable":
-		return getUpdateStatus(false)
-	case "dev":
-		return getUpdateStatus(true)
-	default:
-		return nil, fmt.Errorf("invalid channel: %s", channel)
-	}
+	return getUpdateStatus(config.IncludePreRelease, true)
 }
 
 func rpcGetLocalVersion() (*ota.LocalMetadata, error) {
@@ -153,11 +143,20 @@ func rpcGetLocalVersion() (*ota.LocalMetadata, error) {
 	return &ota.LocalMetadata{
 		AppVersion:    appVersion.String(),
 		SystemVersion: systemVersion.String(),
+		SKU:           GetDeviceSKU(),
 	}, nil
 }
 
 type updateParams struct {
 	Components map[string]string `json:"components,omitempty"`
+}
+
+func tryAutoUpdate() error {
+	return otaState.TryUpdate(context.Background(), ota.UpdateParams{
+		DeviceID:          GetDeviceID(),
+		SKU:               GetDeviceSKU(),
+		IncludePreRelease: config.IncludePreRelease,
+	})
 }
 
 func rpcTryUpdate() error {
@@ -172,6 +171,7 @@ func rpcCheckUpdateComponents(params updateParams, includePreRelease bool) (*ota
 		DeviceID:          GetDeviceID(),
 		SKU:               GetDeviceSKU(),
 		IncludePreRelease: includePreRelease,
+		Manual:            true,
 		Components:        params.Components,
 	}
 	info, err := otaState.GetUpdateStatus(context.Background(), updateParams)
@@ -186,6 +186,7 @@ func rpcTryUpdateComponents(params updateParams, includePreRelease bool, resetCo
 		DeviceID:          GetDeviceID(),
 		SKU:               GetDeviceSKU(),
 		IncludePreRelease: includePreRelease,
+		Manual:            true,
 		ResetConfig:       resetConfig,
 		Components:        params.Components,
 	}

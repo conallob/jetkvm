@@ -6,7 +6,6 @@ type NativeInterface interface {
 	VideoSetSleepMode(enabled bool) error
 	VideoGetSleepMode() (bool, error)
 	VideoSleepModeSupported() bool
-	VideoSetREMB(bitrate uint32) error
 	VideoSetQualityFactor(factor float64) error
 	VideoGetQualityFactor() (float64, error)
 	VideoSetCodecType(codecType int) error
@@ -16,6 +15,8 @@ type NativeInterface interface {
 	VideoLogStatus() (string, error)
 	VideoStop() error
 	VideoStart() error
+	VideoRequestKeyframe() error
+	VideoSnapshot(opts SnapshotOptions) (*Snapshot, error)
 	GetLVGLVersion() (string, error)
 	UIObjHide(objName string) (bool, error)
 	UIObjShow(objName string) (bool, error)

@@ -1,7 +1,7 @@
 #ifndef VIDEO_DAEMON_VIDEO_H
 #define VIDEO_DAEMON_VIDEO_H
 
-#include <stdint.h>
+#include "ctrl.h"
 
 /**
  * @brief Initialize the video subsystem
@@ -9,9 +9,6 @@
  * @return int 0 on success, -1 on failure
  */
 int video_init(float quality_factor);
-
-// Receiver estimate in bit/s; zero clears it. Only applied in Auto mode.
-void video_set_remb(uint32_t bitrate);
 
 /**
  * @brief Shutdown the video subsystem
@@ -35,6 +32,8 @@ void video_start_streaming();
  * @brief Stop the video streaming
  */
 void video_stop_streaming();
+
+void video_request_keyframe();
 
 /**
  * @brief Get the streaming status of the video
@@ -66,5 +65,7 @@ void video_set_codec_type(int type);
  * @brief Get the codec type (0 = H.264, 1 = H.265)
  */
 int video_get_codec_type();
+
+int video_snapshot(const jetkvm_video_snapshot_request_t *request, jetkvm_video_snapshot_result_t *result);
 
 #endif //VIDEO_DAEMON_VIDEO_H

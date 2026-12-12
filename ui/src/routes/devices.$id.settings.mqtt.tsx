@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useCapability } from "@hooks/stores";
 
 import { useJsonRpc } from "@hooks/useJsonRpc";
 import { SettingsPageHeader } from "@components/SettingsPageheader";
@@ -24,6 +25,7 @@ interface MQTTSettings {
   tls_insecure: boolean;
   enable_ha_discovery: boolean;
   enable_actions: boolean;
+  enable_keyboard_macros: boolean;
   debounce_ms: number;
 }
 
@@ -74,6 +76,7 @@ export default function SettingsMqttRoute() {
     tls_insecure: false,
     enable_ha_discovery: true,
     enable_actions: true,
+    enable_keyboard_macros: false,
     debounce_ms: 500,
   });
 
@@ -82,6 +85,7 @@ export default function SettingsMqttRoute() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeExtension, setActiveExtension] = useState<string>("");
+  const extensions = useCapability("extensions");
   const [portMode, setPortMode] = useState<"default" | "custom">("default");
   const [topicMode, setTopicMode] = useState<"default" | "custom">("default");
   const [testing, setTesting] = useState(false);
@@ -91,7 +95,7 @@ export default function SettingsMqttRoute() {
     let settled = 0;
     const settle = () => {
       settled++;
-      if (settled >= 3) setLoading(false);
+      if (settled >= 2) setLoading(false);
     };
 
     send("getMqttSettings", {}, resp => {
@@ -116,16 +120,16 @@ export default function SettingsMqttRoute() {
       setConnectionState(result.connected ? "connected" : "disconnected");
       settle();
     });
-
-    send("getActiveExtension", {}, resp => {
-      if ("error" in resp) {
-        settle();
-        return;
-      }
-      setActiveExtension(resp.result as string);
-      settle();
-    });
   }, [send]);
+
+  // Only a device with an extension port has an active extension.
+  useEffect(() => {
+    if (!extensions) return;
+    send("getActiveExtension", {}, resp => {
+      if ("error" in resp) return;
+      setActiveExtension(resp.result as string);
+    });
+  }, [send, extensions]);
 
   // Poll connection status
   useEffect(() => {
@@ -248,7 +252,7 @@ export default function SettingsMqttRoute() {
     }
   };
 
-  const hasATXExtension = activeExtension === "atx-power";
+  const hasATXExtension = extensions && activeExtension === "atx-power";
 
   const saveButtonText = () => {
     if (savePhase === "testing") return m.mqtt_testing();
@@ -295,7 +299,7 @@ export default function SettingsMqttRoute() {
           />
         </SettingsItem>
 
-        {settings.enabled && (
+        {(settings.enabled && (
           <>
             <SettingsItem title={m.mqtt_broker_label()} description={m.mqtt_broker_description()}>
               <InputField
@@ -363,6 +367,16 @@ export default function SettingsMqttRoute() {
               <Checkbox
                 checked={settings.enable_actions}
                 onChange={e => updateField("enable_actions", e.target.checked)}
+              />
+            </SettingsItem>
+
+            <SettingsItem
+              title={m.mqtt_keyboard_macros_title()}
+              description={m.mqtt_keyboard_macros_description()}
+            >
+              <Checkbox
+                checked={settings.enable_keyboard_macros}
+                onChange={e => updateField("enable_keyboard_macros", e.target.checked)}
               />
             </SettingsItem>
 
@@ -487,7 +501,7 @@ export default function SettingsMqttRoute() {
               />
             </div>
           </>
-        ) || (
+        )) || (
           <>
             <div className="flex items-center gap-x-2 pt-2">
               <Button

@@ -10,7 +10,6 @@ import (
 	"github.com/jetkvm/kvm/internal/sync"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/pion/webrtc/v4/pkg/media"
 )
 
 var (
@@ -73,13 +72,19 @@ func initNative(systemVersion *semver.Version, appVersion *semver.Version) {
 				nativeLogger.Warn().Str("event", event).Msg("unknown rpc event received")
 			}
 		},
-		OnVideoFrameReceived: func(frame []byte, duration time.Duration) {
-			videoFrames.Publish(frame, duration)
-			if currentSession != nil {
-				err := currentSession.VideoTrack.WriteSample(media.Sample{Data: frame, Duration: duration})
-				if err != nil {
-					nativeLogger.Warn().Err(err).Msg("error writing sample")
-				}
+		OnVideoFrameReceived: func(frame []byte, pts time.Duration) {
+			// Capture taps the raw host video, ahead of any service-video override.
+			videoFrames.Publish(frame, pts)
+			// Service video owns the track while it shows.
+			if osServicesOwnsVideo() {
+				return
+			}
+			session := currentSession
+			if session == nil || session.VideoTrack == nil {
+				return
+			}
+			if err := session.writeVideoFrame(videoClockHardware, frame, pts); err != nil {
+				nativeLogger.Warn().Err(err).Msg("error writing sample")
 			}
 		},
 		GetSessionInfo: func() diagnostics.SessionInfo {

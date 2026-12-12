@@ -1,5 +1,6 @@
-// Package capture takes screenshots and short recordings from the device's
-// own video pipeline, without a WebRTC loopback. Everything here is bounded
+// Package capture records short clips from the device's own video pipeline,
+// without a WebRTC loopback. (Screenshots are served by the native snapshot
+// path; see screenshot.go in the main package.) Everything here is bounded
 // (duration, bytes, concurrency) because the device has very little CPU,
 // memory and flash to spare and these endpoints are reachable over the network.
 package capture
@@ -20,8 +21,9 @@ import (
 const (
 	// HardMaxDuration is the absolute ceiling for a recording.
 	HardMaxDuration = 120 * time.Second
-	// DefaultMaxDuration is used when nothing is configured.
-	DefaultMaxDuration = 30 * time.Second
+	// DefaultMaxDuration is used when nothing is configured. It is long enough
+	// to capture a host rebooting through POST, UEFI and the boot loader.
+	DefaultMaxDuration = 60 * time.Second
 	// MaxBytes caps the size of a single recording.
 	MaxBytes = 64 << 20
 	// subscriberBuffer is ~1-2 s of frames; a slower consumer drops frames.
@@ -56,7 +58,7 @@ type Source interface {
 	Acquire(ctx context.Context) (codec Codec, release func(), err error)
 }
 
-// Manager serializes captures and enforces limits.
+// Manager serializes recordings and enforces limits.
 type Manager struct {
 	Hub    *framehub.Hub
 	Source Source
@@ -103,45 +105,6 @@ func (m *Manager) begin(ctx context.Context) (codec Codec, done func(), err erro
 		return "", nil, ErrUnsupportedCodec
 	}
 	return codec, func() { release(); <-m.sem }, nil
-}
-
-// Screenshot returns the next complete keyframe (SPS+PPS+IDR) as Annex-B
-// H.264. Decoding to an image is left to the caller.
-func (m *Manager) Screenshot(ctx context.Context) ([]byte, error) {
-	_, done, err := m.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-
-	sub := m.Hub.Subscribe(subscriberBuffer)
-	defer sub.Close()
-
-	ctx, cancel := context.WithTimeout(ctx, keyframeTimeout)
-	defer cancel()
-
-	var ps paramSets
-	for {
-		select {
-		case <-ctx.Done():
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return nil, ErrNoKeyframe
-			}
-			return nil, ctx.Err()
-		case f, ok := <-sub.C:
-			if !ok {
-				return nil, ErrNoKeyframe
-			}
-			units := splitNALUnits(f.Data)
-			if ps.observe(units) && ps.ready() {
-				for _, u := range units {
-					if nalType(u) == nalIDR {
-						return annexB(ps.sps, ps.pps, u), nil
-					}
-				}
-			}
-		}
-	}
 }
 
 // Record writes an Annex-B H.264 elementary stream, starting at a keyframe,

@@ -20,7 +20,6 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	NativeService_IsReady_FullMethodName                           = "/native.NativeService/IsReady"
-	NativeService_VideoSetREMB_FullMethodName                      = "/native.NativeService/VideoSetREMB"
 	NativeService_VideoSetSleepMode_FullMethodName                 = "/native.NativeService/VideoSetSleepMode"
 	NativeService_VideoGetSleepMode_FullMethodName                 = "/native.NativeService/VideoGetSleepMode"
 	NativeService_VideoSleepModeSupported_FullMethodName           = "/native.NativeService/VideoSleepModeSupported"
@@ -33,6 +32,8 @@ const (
 	NativeService_VideoLogStatus_FullMethodName                    = "/native.NativeService/VideoLogStatus"
 	NativeService_VideoStop_FullMethodName                         = "/native.NativeService/VideoStop"
 	NativeService_VideoStart_FullMethodName                        = "/native.NativeService/VideoStart"
+	NativeService_VideoRequestKeyframe_FullMethodName              = "/native.NativeService/VideoRequestKeyframe"
+	NativeService_VideoSnapshot_FullMethodName                     = "/native.NativeService/VideoSnapshot"
 	NativeService_GetLVGLVersion_FullMethodName                    = "/native.NativeService/GetLVGLVersion"
 	NativeService_UIObjHide_FullMethodName                         = "/native.NativeService/UIObjHide"
 	NativeService_UIObjShow_FullMethodName                         = "/native.NativeService/UIObjShow"
@@ -65,7 +66,6 @@ type NativeServiceClient interface {
 	// Ready check
 	IsReady(ctx context.Context, in *IsReadyRequest, opts ...grpc.CallOption) (*IsReadyResponse, error)
 	// Video methods
-	VideoSetREMB(ctx context.Context, in *VideoSetREMBRequest, opts ...grpc.CallOption) (*Empty, error)
 	VideoSetSleepMode(ctx context.Context, in *VideoSetSleepModeRequest, opts ...grpc.CallOption) (*Empty, error)
 	VideoGetSleepMode(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VideoGetSleepModeResponse, error)
 	VideoSleepModeSupported(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VideoSleepModeSupportedResponse, error)
@@ -78,6 +78,8 @@ type NativeServiceClient interface {
 	VideoLogStatus(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VideoLogStatusResponse, error)
 	VideoStop(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Empty, error)
 	VideoStart(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Empty, error)
+	VideoRequestKeyframe(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Empty, error)
+	VideoSnapshot(ctx context.Context, in *VideoSnapshotRequest, opts ...grpc.CallOption) (*VideoSnapshotResponse, error)
 	// UI methods
 	GetLVGLVersion(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*GetLVGLVersionResponse, error)
 	UIObjHide(ctx context.Context, in *UIObjHideRequest, opts ...grpc.CallOption) (*UIObjHideResponse, error)
@@ -116,16 +118,6 @@ func (c *nativeServiceClient) IsReady(ctx context.Context, in *IsReadyRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(IsReadyResponse)
 	err := c.cc.Invoke(ctx, NativeService_IsReady_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *nativeServiceClient) VideoSetREMB(ctx context.Context, in *VideoSetREMBRequest, opts ...grpc.CallOption) (*Empty, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Empty)
-	err := c.cc.Invoke(ctx, NativeService_VideoSetREMB_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -246,6 +238,26 @@ func (c *nativeServiceClient) VideoStart(ctx context.Context, in *Empty, opts ..
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Empty)
 	err := c.cc.Invoke(ctx, NativeService_VideoStart_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nativeServiceClient) VideoRequestKeyframe(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, NativeService_VideoRequestKeyframe_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nativeServiceClient) VideoSnapshot(ctx context.Context, in *VideoSnapshotRequest, opts ...grpc.CallOption) (*VideoSnapshotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VideoSnapshotResponse)
+	err := c.cc.Invoke(ctx, NativeService_VideoSnapshot_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +492,6 @@ type NativeServiceServer interface {
 	// Ready check
 	IsReady(context.Context, *IsReadyRequest) (*IsReadyResponse, error)
 	// Video methods
-	VideoSetREMB(context.Context, *VideoSetREMBRequest) (*Empty, error)
 	VideoSetSleepMode(context.Context, *VideoSetSleepModeRequest) (*Empty, error)
 	VideoGetSleepMode(context.Context, *Empty) (*VideoGetSleepModeResponse, error)
 	VideoSleepModeSupported(context.Context, *Empty) (*VideoSleepModeSupportedResponse, error)
@@ -493,6 +504,8 @@ type NativeServiceServer interface {
 	VideoLogStatus(context.Context, *Empty) (*VideoLogStatusResponse, error)
 	VideoStop(context.Context, *Empty) (*Empty, error)
 	VideoStart(context.Context, *Empty) (*Empty, error)
+	VideoRequestKeyframe(context.Context, *Empty) (*Empty, error)
+	VideoSnapshot(context.Context, *VideoSnapshotRequest) (*VideoSnapshotResponse, error)
 	// UI methods
 	GetLVGLVersion(context.Context, *Empty) (*GetLVGLVersionResponse, error)
 	UIObjHide(context.Context, *UIObjHideRequest) (*UIObjHideResponse, error)
@@ -530,9 +543,6 @@ type UnimplementedNativeServiceServer struct{}
 func (UnimplementedNativeServiceServer) IsReady(context.Context, *IsReadyRequest) (*IsReadyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method IsReady not implemented")
 }
-func (UnimplementedNativeServiceServer) VideoSetREMB(context.Context, *VideoSetREMBRequest) (*Empty, error) {
-	return nil, status.Error(codes.Unimplemented, "method VideoSetREMB not implemented")
-}
 func (UnimplementedNativeServiceServer) VideoSetSleepMode(context.Context, *VideoSetSleepModeRequest) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method VideoSetSleepMode not implemented")
 }
@@ -568,6 +578,12 @@ func (UnimplementedNativeServiceServer) VideoStop(context.Context, *Empty) (*Emp
 }
 func (UnimplementedNativeServiceServer) VideoStart(context.Context, *Empty) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method VideoStart not implemented")
+}
+func (UnimplementedNativeServiceServer) VideoRequestKeyframe(context.Context, *Empty) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method VideoRequestKeyframe not implemented")
+}
+func (UnimplementedNativeServiceServer) VideoSnapshot(context.Context, *VideoSnapshotRequest) (*VideoSnapshotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method VideoSnapshot not implemented")
 }
 func (UnimplementedNativeServiceServer) GetLVGLVersion(context.Context, *Empty) (*GetLVGLVersionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLVGLVersion not implemented")
@@ -667,24 +683,6 @@ func _NativeService_IsReady_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(NativeServiceServer).IsReady(ctx, req.(*IsReadyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _NativeService_VideoSetREMB_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(VideoSetREMBRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NativeServiceServer).VideoSetREMB(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NativeService_VideoSetREMB_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NativeServiceServer).VideoSetREMB(ctx, req.(*VideoSetREMBRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -901,6 +899,42 @@ func _NativeService_VideoStart_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(NativeServiceServer).VideoStart(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NativeService_VideoRequestKeyframe_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NativeServiceServer).VideoRequestKeyframe(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NativeService_VideoRequestKeyframe_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NativeServiceServer).VideoRequestKeyframe(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NativeService_VideoSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VideoSnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NativeServiceServer).VideoSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NativeService_VideoSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NativeServiceServer).VideoSnapshot(ctx, req.(*VideoSnapshotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1288,10 +1322,6 @@ var NativeService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _NativeService_IsReady_Handler,
 		},
 		{
-			MethodName: "VideoSetREMB",
-			Handler:    _NativeService_VideoSetREMB_Handler,
-		},
-		{
 			MethodName: "VideoSetSleepMode",
 			Handler:    _NativeService_VideoSetSleepMode_Handler,
 		},
@@ -1338,6 +1368,14 @@ var NativeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VideoStart",
 			Handler:    _NativeService_VideoStart_Handler,
+		},
+		{
+			MethodName: "VideoRequestKeyframe",
+			Handler:    _NativeService_VideoRequestKeyframe_Handler,
+		},
+		{
+			MethodName: "VideoSnapshot",
+			Handler:    _NativeService_VideoSnapshot_Handler,
 		},
 		{
 			MethodName: "GetLVGLVersion",
